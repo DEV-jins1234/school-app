@@ -78,12 +78,14 @@ label.sub input{margin-top:4px}
       <div id="lessons"></div>
       <div id="mealBox"></div>
       <div id="examBox"></div>
+      <div id="evBox"></div>
     </div>
     <div class="panel" id="p-table"><div class="cal-head"><button id="wPrev" aria-label="이전 주">‹</button><strong id="wLabel">이번 주</strong><button id="wNext" aria-label="다음 주">›</button></div><div class="scroll"><table id="tt"></table></div><div id="ttMsg" class="msg"></div></div>
     <div class="panel" id="p-cal">
       <div class="cal-head"><button id="prev" aria-label="이전 달">‹</button><strong id="ym"></strong><button id="nextM" aria-label="다음 달">›</button></div>
       <div class="grid" id="grid"></div>
       <div class="legend"><span><i style="background:var(--off)"></i>휴업일·공휴일</span><span><i style="background:var(--vac)"></i>방학</span><span><i style="background:var(--accent);border-radius:50%"></i>학사일정</span><span><i style="box-shadow:inset 0 0 0 2px #d9a400"></i>시험·평가</span></div>
+      <div class="card" id="dayBox" hidden></div>
       <div class="card" id="events"></div>
     </div>
     <div class="panel" id="p-set"></div>
@@ -173,6 +175,21 @@ async function loadWeek(){
 $("wPrev").onclick = () => { wOff--; loadWeek(); };
 $("wNext").onclick = () => { wOff++; loadWeek(); };
 
+function renderUpcoming(){
+  const box = $("evBox"); box.replaceChildren(el("h2","","다가오는 학교 행사"));
+  const up = Object.keys(events).sort().filter(k => k >= ymd(today)).flatMap(k => events[k].filter(e => !EXAM.test(e.name) && !/토요휴업일/.test(e.name)).map(e => ({k, name:e.name}))).slice(0,6);
+  if (!up.length){ box.append(el("div","msg","등록된 행사가 없어요.")); return; }
+  const c = el("div","card");
+  up.forEach(u => { const d = fromYmd(u.k), n = Math.round((d-today)/864e5), r = el("div","evr"); r.append(el("b","",u.name), el("span","",`${d.getMonth()+1}/${d.getDate()}(${DOW[d.getDay()]}) · ${n===0?"오늘":"D-"+n}`)); c.append(r); });
+  box.append(c);
+}
+function showDay(date){
+  const b = $("dayBox"); b.hidden = false; b.replaceChildren(el("b","",`${date.getMonth()+1}월 ${date.getDate()}일 ${DOW[date.getDay()]}요일`));
+  const list = (events[ymd(date)]||[]).filter(e => !/토요휴업일/.test(e.name)), inf = dayInfo(date);
+  if (inf) b.append(el("div","msg",`쉬는 날: ${inf.name}`));
+  if (!list.length && !inf) b.append(el("div","msg","등록된 일정이 없어요."));
+  list.forEach(e => b.append(el("div","",e.name)));
+}
 function renderSettings(){
   const p = $("p-set"); p.replaceChildren();
   const card = t => { const c = el("div","card"); c.append(el("b","",t)); p.append(c); return c; };
@@ -322,7 +339,7 @@ async function renderToday(byDate, week){
   for (let i=0;i<366 && !found;i++){ const d = addDays(today,i), inf = dayInfo(d); if (inf) found = {d, inf, i}; }
   $("nextName").textContent = found ? `${found.inf.name} (${found.d.getMonth()+1}/${found.d.getDate()})` : "등록된 휴일이 없어요";
   $("nextDays").textContent = found ? (found.i===0 ? "오늘" : `D-${found.i}`) : "";
-  renderMeals(day); renderExam(); tick();
+  renderMeals(day); renderExam(); renderUpcoming(); tick();
 }
 
 function renderWeek(byDate, monday, week){
@@ -349,14 +366,14 @@ function renderCal(){
     const date = new Date(cy,cm,d), inf = dayInfo(date);
     let c = "day";
     if (inf) c += inf.type==="vac" ? " vac" : " off"; else if (date.getDay()===0||date.getDay()===6) c += " wk";
-    if ((events[ymd(date)]||[]).length) c += " ev";
+    if ((events[ymd(date)]||[]).some(e => !/토요휴업일/.test(e.name))) c += " ev";
     if ((events[ymd(date)]||[]).some(e => EXAM.test(e.name))) c += " exam";
     if (ymd(date)===ymd(today)) c += " today";
-    g.append(el("div", c, String(d)));
+    const cell = el("div", c, String(d)); cell.tabIndex = 0; cell.style.cursor = "pointer"; cell.onclick = () => showDay(date); g.append(cell);
   }
   const box = $("events"); box.replaceChildren();
   const list = [];
-  for (let d=1; d<=last; d++){ (events[ymd(new Date(cy,cm,d))]||[]).forEach(e => list.push({d, name:e.name})); }
+  for (let d=1; d<=last; d++){ (events[ymd(new Date(cy,cm,d))]||[]).filter(e => !/토요휴업일/.test(e.name)).forEach(e => list.push({d, name:e.name})); }
   const ms = new Date(cy,cm,1), me = new Date(cy,cm+1,0);
   vacRanges.filter(v => v.from <= me && v.to >= ms).forEach(v => {
     const r = el("div","evr"); r.append(el("b","",v.name), el("span","",`${v.from.getMonth()+1}/${v.from.getDate()} – ${v.to.getMonth()+1}/${v.to.getDate()}`)); box.append(r);
