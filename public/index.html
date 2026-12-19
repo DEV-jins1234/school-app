@@ -45,6 +45,12 @@ nav button[aria-selected="true"]{color:var(--accent);border-top-color:var(--acce
 .day.today{outline:2px solid var(--accent);outline-offset:1px;font-weight:700}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:10px 0}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .evr{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}.evr:last-child{border:0}.evr span{color:var(--muted);font-size:13px;white-space:nowrap}
+.day.exam{box-shadow:inset 0 0 0 2px #d9a400}
+.now-card{background:var(--now);border-color:transparent}
+.lesson.now{background:var(--now);border-color:transparent}
+label.sub input{margin-top:4px}
+:root[data-theme="dark"]{--bg:#141a19;--surface:#1d2625;--ink:#e8efec;--muted:#93a39e;--line:#2e3a38;--off:#4a2c24;--off-ink:#f3b9a5;--vac:#22364f;--vac-ink:#a9c9f2;--now:#5a4a14;color-scheme:dark}
+:root[data-theme="light"]{--bg:#f2f4f1;--surface:#fff;--ink:#1d2b2a;--muted:#66736f;--line:#dde3df;--off:#f6d9cf;--off-ink:#8a3a22;--vac:#d9e6f7;--vac-ink:#244b7a;--now:#ffe7a3;color-scheme:light}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -68,21 +74,26 @@ nav button[aria-selected="true"]{color:var(--accent);border-top-color:var(--acce
     <div class="panel on" id="p-today">
       <div class="card"><p class="status" id="status"></p><div class="sub" id="statusSub" style="margin:4px 0 0"></div></div>
       <div class="card next"><div><div class="sub" style="margin:0">다음 쉬는 날</div><div id="nextName" style="font-weight:700"></div></div><b id="nextDays"></b></div>
+      <div class="card now-card" id="nowCard" hidden><b id="nowText"></b></div>
       <div id="lessons"></div>
+      <div id="mealBox"></div>
+      <div id="examBox"></div>
     </div>
-    <div class="panel" id="p-table"><div class="scroll"><table id="tt"></table></div><div id="ttMsg" class="msg"></div></div>
+    <div class="panel" id="p-table"><div class="cal-head"><button id="wPrev" aria-label="이전 주">‹</button><strong id="wLabel">이번 주</strong><button id="wNext" aria-label="다음 주">›</button></div><div class="scroll"><table id="tt"></table></div><div id="ttMsg" class="msg"></div></div>
     <div class="panel" id="p-cal">
       <div class="cal-head"><button id="prev" aria-label="이전 달">‹</button><strong id="ym"></strong><button id="nextM" aria-label="다음 달">›</button></div>
       <div class="grid" id="grid"></div>
-      <div class="legend"><span><i style="background:var(--off)"></i>휴업일·공휴일</span><span><i style="background:var(--vac)"></i>방학</span><span><i style="background:var(--accent);border-radius:50%"></i>학사일정</span></div>
+      <div class="legend"><span><i style="background:var(--off)"></i>휴업일·공휴일</span><span><i style="background:var(--vac)"></i>방학</span><span><i style="background:var(--accent);border-radius:50%"></i>학사일정</span><span><i style="box-shadow:inset 0 0 0 2px #d9a400"></i>시험·평가</span></div>
       <div class="card" id="events"></div>
     </div>
+    <div class="panel" id="p-set"></div>
   </section>
 </main>
 <nav id="nav" hidden><div class="in" role="tablist">
   <button role="tab" aria-selected="true" data-t="today">오늘</button>
   <button role="tab" aria-selected="false" data-t="table">이번 주</button>
   <button role="tab" aria-selected="false" data-t="cal">달력</button>
+  <button role="tab" aria-selected="false" data-t="set">설정</button>
 </div></nav>
 
 <script>
@@ -96,6 +107,97 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 async function api(path, params){ const r = await fetch(path + "?" + new URLSearchParams(params)); return r.json(); }
 function load(){ try { return JSON.parse(localStorage.getItem("school")); } catch(e){ return null; } }
 function store(v){ try { localStorage.setItem("school", JSON.stringify(v)); } catch(e){} }
+
+/* ---------- 설정·테마 ---------- */
+const EXAM = /시험|고사|평가/;
+const PRESETS = [["초록","#1f6f5c","#5cc4a6"],["파랑","#2b5fb4","#7fb0f5"],["보라","#6b46c1","#b79cf0"],["주황","#b85a12","#f0a468"],["분홍","#b83a73","#f08cb7"]];
+let CFG; try { CFG = JSON.parse(localStorage.getItem("cfg")) || {}; } catch(e){ CFG = {}; }
+const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(CFG)); } catch(e){} };
+function applyTheme(){
+  const r = document.documentElement;
+  if (CFG.theme==="light" || CFG.theme==="dark") r.dataset.theme = CFG.theme; else delete r.dataset.theme;
+  const dark = CFG.theme==="dark" || (CFG.theme!=="light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const p = PRESETS[CFG.accent||0];
+  r.style.setProperty("--accent", dark ? p[2] : p[1]); r.style.setProperty("--accent-ink", dark ? "#10201b" : "#fff");
+}
+applyTheme(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+
+// 나이스에는 교시 시간이 없어서 학교급별 기본값을 쓰고, 설정에서 고칠 수 있게 했어요.
+const DEF = {"초등학교":[540,40,10], "중학교":[530,45,10], "고등학교":[520,50,10]};
+const fmt = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+function periodTimes(){
+  const d = DEF[S.kind] || DEF["초등학교"], len = CFG.len ?? d[1], brk = CFG.brk ?? d[2], la = CFG.lunchAfter ?? 4, lu = CFG.lunch ?? 60;
+  let t = CFG.start ?? d[0]; const out = [];
+  for (let p=1;p<=9;p++){ out.push([t, t+len]); t += len + (p===la ? lu : brk); }
+  return out;
+}
+function tick(){
+  const card = $("nowCard"), lessons = document.querySelectorAll(".lesson[data-p]");
+  document.querySelectorAll(".lesson").forEach(l => l.classList.remove("now"));
+  if (isOff(today) || !lessons.length){ card.hidden = true; return; }
+  const n = new Date(), m = n.getHours()*60+n.getMinutes(), T = periodTimes(), cnt = lessons.length, la = CFG.lunchAfter ?? 4;
+  let txt;
+  if (m < T[0][0]) txt = `수업 시작 전이에요 (1교시 ${fmt(T[0][0])})`;
+  else if (m >= T[cnt-1][1]) txt = "오늘 수업이 모두 끝났어요";
+  else {
+    const i = T.findIndex(t => m>=t[0] && m<t[1]);
+    if (i >= 0){ txt = `지금 ${i+1}교시예요 (${fmt(T[i][0])}–${fmt(T[i][1])}, ${T[i][1]-m}분 남음)`; const el2 = document.querySelector(`.lesson[data-p="${i+1}"]`); if (el2) el2.classList.add("now"); }
+    else { const j = T.findIndex(t => m < t[0]); txt = `${j===la ? "점심시간" : "쉬는 시간"}이에요 (${j+1}교시 ${fmt(T[j][0])} 시작)`; }
+  }
+  card.hidden = false; $("nowText").textContent = txt;
+}
+setInterval(tick, 30000);
+
+async function renderMeals(day){
+  const box = $("mealBox"); box.replaceChildren(el("h2","",`급식 (${day.getMonth()+1}/${day.getDate()})`));
+  const r = await api("/api/meals", {office:S.office, school:S.code, from:ymd(day), to:ymd(day)});
+  if (!r.rows || !r.rows.length){ box.append(el("div","msg","이 날의 급식 정보가 나이스에 없어요.")); return; }
+  r.rows.forEach(m => { const c = el("div","card"); c.append(el("b","", m.meal + (m.cal ? ` · ${m.cal}` : ""))); m.dishes.forEach(d => c.append(el("div","",d))); box.append(c); });
+}
+function renderExam(){
+  const box = $("examBox"); box.replaceChildren();
+  const up = Object.keys(events).sort().filter(k => k >= ymd(today)).flatMap(k => events[k].filter(e => EXAM.test(e.name)).map(e => ({k, name:e.name}))).slice(0,3);
+  if (!up.length) return;
+  box.append(el("h2","","다가오는 시험·평가"));
+  const c = el("div","card");
+  up.forEach(u => { const d = fromYmd(u.k), n = Math.round((d-today)/864e5), r = el("div","evr"); r.append(el("b","",u.name), el("span","",`${d.getMonth()+1}/${d.getDate()} · ${n===0?"오늘":"D-"+n}`)); c.append(r); });
+  box.append(c);
+}
+let wOff = 0;
+async function loadWeek(){
+  const mon = addDays(addDays(today, -((today.getDay()+6)%7)), wOff*7);
+  $("wLabel").textContent = wOff===0 ? "이번 주" : wOff===1 ? "다음 주" : wOff===-1 ? "지난 주" : `${mon.getMonth()+1}/${mon.getDate()} 주`;
+  const w = await fetchLessons(mon, addDays(mon,4));
+  renderWeek(groupLessons(w.rows||[]), mon, w);
+}
+$("wPrev").onclick = () => { wOff--; loadWeek(); };
+$("wNext").onclick = () => { wOff++; loadWeek(); };
+
+function renderSettings(){
+  const p = $("p-set"); p.replaceChildren();
+  const card = t => { const c = el("div","card"); c.append(el("b","",t)); p.append(c); return c; };
+  let c = card("화면");
+  const row = el("div","row"); row.style.marginTop = "10px";
+  [["auto","자동"],["light","밝게"],["dark","어둡게"]].forEach(([v,n]) => {
+    const b = el("button","pri",n);
+    if ((CFG.theme||"auto") !== v){ b.style.background = "var(--surface)"; b.style.color = "var(--ink)"; b.style.borderColor = "var(--line)"; }
+    b.onclick = () => { CFG.theme = v; saveCfg(); applyTheme(); renderSettings(); }; row.append(b);
+  });
+  c.append(row);
+  const sw = el("div","row");
+  PRESETS.forEach((pr,i) => {
+    const b = el("button"); b.style.cssText = `flex:none;width:40px;height:40px;border-radius:50%;cursor:pointer;background:${pr[1]};border:3px solid ${(CFG.accent||0)===i ? "var(--ink)" : "transparent"}`;
+    b.setAttribute("aria-label", pr[0]+" 색"); b.onclick = () => { CFG.accent = i; saveCfg(); applyTheme(); renderSettings(); }; sw.append(b);
+  });
+  c.append(sw);
+  c = card("교시 시간");
+  c.append(el("div","sub","나이스에는 교시 시간이 없어서 우리 학교에 맞게 바꿔 주세요."));
+  const d = DEF[S.kind] || DEF["초등학교"];
+  const field = (label, make) => { const w = el("label","sub",label); w.style.display = "block"; w.append(make()); c.append(w); };
+  field("1교시 시작", () => { const i = el("input"); i.type = "time"; i.value = fmt(CFG.start ?? d[0]); i.onchange = () => { const [h,m] = i.value.split(":").map(Number); CFG.start = h*60+m; saveCfg(); tick(); }; return i; });
+  [["수업 시간(분)","len",d[1]],["쉬는 시간(분)","brk",d[2]],["점심 전 마지막 교시","lunchAfter",4],["점심시간(분)","lunch",60]].forEach(([l,k,df]) =>
+    field(l, () => { const i = el("input"); i.type = "number"; i.value = CFG[k] ?? df; i.onchange = () => { CFG[k] = +i.value; saveCfg(); tick(); }; return i; }));
+}
 
 /* ---------- 학교 설정 ---------- */
 let picked = null;
@@ -175,7 +277,7 @@ const isOff = d => d.getDay()===0 || d.getDay()===6 || !!dayInfo(d);
 const offName = d => { const i = dayInfo(d); return i ? i.name : "주말"; };
 
 // 초등학교는 자율·자치/동아리/봉사/진로활동을 모두 "창체"로 보여줘요.
-const subjectName = n => (S.kind === "초등학교" && /자율|자치|동아리|봉사|진로|창의적/.test(n||"")) ? "창체" : n;
+const subjectName = n => (S.kind === "초등학교" && /^(자율·자치|자율|자치|동아리|봉사|진로|창의적체험)(활동)?$/.test((n||"").replace(/\s/g,""))) ? "창체" : n;
 async function fetchLessons(from, to){
   const r = await api("/api/timetable", {kind:S.kind, office:S.office, school:S.code, ay:schoolYear, sem, grade:S.grade, class:S.cls, from:ymd(from), to:ymd(to)});
   r.rows = (r.rows||[]).map(x => ({...x, subject: subjectName(x.subject)}));
@@ -197,7 +299,7 @@ async function start(){
   const monday = addDays(today, -((today.getDay()+6)%7));
   const week = await fetchLessons(monday, addDays(monday,4));
   const byDate = groupLessons(week.rows||[]);
-  renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal();
+  wOff = 0; renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal(); renderSettings();
 }
 
 async function renderToday(byDate, week){
@@ -213,13 +315,14 @@ async function renderToday(byDate, week){
   let lessons = byDate[ymd(day)];
   if (!lessons){ const r = await fetchLessons(day, day); lessons = (r.rows||[]).sort((a,b)=>a.period-b.period); week = week.rows && week.rows.length ? week : r; }
   if (!lessons || !lessons.length) box.append(el("div","msg", (week && week.code === "UNSUPPORTED") ? week.message : "이 날의 시간표가 아직 나이스에 등록되지 않았어요. 학교에서 입력하면 보여요."));
-  (lessons||[]).forEach(l => { const r = el("div","lesson"); r.append(el("span","p",`${l.period}교시`), el("span","s",l.subject)); box.append(r); });
+  (lessons||[]).forEach(l => { const r = el("div","lesson"); if (!off) r.dataset.p = l.period; r.append(el("span","p",`${l.period}교시`), el("span","s",l.subject)); box.append(r); });
   const todays = (events[ymd(day)]||[]).filter(e => e.name && e.name !== "토요휴업일");
   if (todays.length){ box.append(el("h2","","학사일정")); todays.forEach(e => box.append(el("div","msg",e.name))); }
   let found = null;
   for (let i=0;i<366 && !found;i++){ const d = addDays(today,i), inf = dayInfo(d); if (inf) found = {d, inf, i}; }
   $("nextName").textContent = found ? `${found.inf.name} (${found.d.getMonth()+1}/${found.d.getDate()})` : "등록된 휴일이 없어요";
   $("nextDays").textContent = found ? (found.i===0 ? "오늘" : `D-${found.i}`) : "";
+  renderMeals(day); renderExam(); tick();
 }
 
 function renderWeek(byDate, monday, week){
@@ -233,7 +336,7 @@ function renderWeek(byDate, monday, week){
     days.forEach(d => { const l = (byDate[ymd(d)]||[]).find(x => x.period===p); r.append(el("td", ymd(d)===ymd(today)?"today":"", l ? l.subject : "")); });
     t.append(r);
   }
-  $("ttMsg").textContent = max ? "" : ((week && week.code==="UNSUPPORTED") ? week.message : "이번 주 시간표가 나이스에 등록되어 있지 않아요.");
+  $("ttMsg").textContent = max ? "" : ((week && week.code==="UNSUPPORTED") ? week.message : "이 주의 시간표가 나이스에 등록되어 있지 않아요.");
 }
 
 function renderCal(){
@@ -247,6 +350,7 @@ function renderCal(){
     let c = "day";
     if (inf) c += inf.type==="vac" ? " vac" : " off"; else if (date.getDay()===0||date.getDay()===6) c += " wk";
     if ((events[ymd(date)]||[]).length) c += " ev";
+    if ((events[ymd(date)]||[]).some(e => EXAM.test(e.name))) c += " exam";
     if (ymd(date)===ymd(today)) c += " today";
     g.append(el("div", c, String(d)));
   }
