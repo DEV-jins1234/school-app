@@ -61,6 +61,11 @@ const routes = {
       rows: r.rows.map(m => ({
         date: m.MLSV_YMD, meal: m.MMEAL_SC_NM, cal: m.CAL_INFO,
         dishes: String(m.DDISH_NM || "").split(/<br\s*\/?>/i).map(x => x.replace(/\s*\(?\d+(?:\.\d+)*\.?\)?\s*$/, "").trim()).filter(Boolean),
+        // 알레르기 번호까지 함께 보내요. 예: "된장국 (5.6)" -> {name:"된장국", al:[5,6]}
+        items: String(m.DDISH_NM || "").split(/<br\s*\/?>/i).map(x => x.trim()).filter(Boolean).map(x => {
+          const mm = x.match(/^(.*?)\s*\(?(\d+(?:\.\d+)*)\.?\)?$/);
+          return mm ? { name: mm[1].trim(), al: mm[2].split(".").map(Number) } : { name: x, al: [] };
+        }),
       })),
     };
   },
@@ -79,7 +84,7 @@ const routes = {
   },
 };
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://localhost");
