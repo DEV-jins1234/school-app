@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <title>우리 학교 시간표</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1f6f5c">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="학교 시간표">
 <style>
 :root{--bg:#f2f4f1;--surface:#fff;--ink:#1d2b2a;--muted:#66736f;--line:#dde3df;--accent:#1f6f5c;--accent-ink:#fff;--off:#f6d9cf;--off-ink:#8a3a22;--vac:#d9e6f7;--vac-ink:#244b7a;--now:#ffe7a3;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#141a19;--surface:#1d2625;--ink:#e8efec;--muted:#93a39e;--line:#2e3a38;--accent:#5cc4a6;--accent-ink:#10201b;--off:#4a2c24;--off-ink:#f3b9a5;--vac:#22364f;--vac-ink:#a9c9f2;--now:#5a4a14;color-scheme:dark}}
@@ -74,6 +79,7 @@ label.sub input{margin-top:4px}
     <div class="panel on" id="p-today">
       <div class="card"><p class="status" id="status"></p><div class="sub" id="statusSub" style="margin:4px 0 0"></div></div>
       <div class="card next"><div><div class="sub" style="margin:0">다음 쉬는 날</div><div id="nextName" style="font-weight:700"></div></div><b id="nextDays"></b></div>
+      <div class="card now-card" id="newYear" hidden><b>새 학년도가 시작됐어요.</b> 설정 탭에서 학년·반이 맞는지 확인해 주세요.</div>
       <div class="card now-card" id="nowCard" hidden><b id="nowText"></b></div>
       <div id="lessons"></div>
       <div id="mealBox"></div>
@@ -106,12 +112,14 @@ const ymd = d => `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}`;
 const fromYmd = s => new Date(+s.slice(0,4), +s.slice(4,6)-1, +s.slice(6,8));
 const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; };
-async function api(path, params){ const r = await fetch(path + "?" + new URLSearchParams(params)); return r.json(); }
+async function api(path, params){ try { const r = await fetch(path + "?" + new URLSearchParams(params)); return await r.json(); } catch(e){ return {rows:[], code:"OFFLINE", message:"인터넷에 연결할 수 없어요."}; } }
 function load(){ try { return JSON.parse(localStorage.getItem("school")); } catch(e){ return null; } }
 function store(v){ try { localStorage.setItem("school", JSON.stringify(v)); } catch(e){} }
 
 /* ---------- 설정·테마 ---------- */
 const EXAM = /시험|고사|평가/;
+const ALG = ["난류","우유","메밀","땅콩","대두","밀","고등어","게","새우","돼지고기","복숭아","토마토","아황산류","호두","닭고기","쇠고기","오징어","조개류","잣"];
+let lastMealDay;
 const PRESETS = [["초록","#1f6f5c","#5cc4a6"],["파랑","#2b5fb4","#7fb0f5"],["보라","#6b46c1","#b79cf0"],["주황","#b85a12","#f0a468"],["분홍","#b83a73","#f08cb7"]];
 let CFG; try { CFG = JSON.parse(localStorage.getItem("cfg")) || {}; } catch(e){ CFG = {}; }
 const saveCfg = () => { try { localStorage.setItem("cfg", JSON.stringify(CFG)); } catch(e){} };
@@ -151,10 +159,19 @@ function tick(){
 setInterval(tick, 30000);
 
 async function renderMeals(day){
+  lastMealDay = day;
   const box = $("mealBox"); box.replaceChildren(el("h2","",`급식 (${day.getMonth()+1}/${day.getDate()})`));
   const r = await api("/api/meals", {office:S.office, school:S.code, from:ymd(day), to:ymd(day)});
   if (!r.rows || !r.rows.length){ box.append(el("div","msg","이 날의 급식 정보가 나이스에 없어요.")); return; }
-  r.rows.forEach(m => { const c = el("div","card"); c.append(el("b","", m.meal + (m.cal ? ` · ${m.cal}` : ""))); m.dishes.forEach(d => c.append(el("div","",d))); box.append(c); });
+  r.rows.forEach(m => { const c = el("div","card"); c.append(el("b","", m.meal + (m.cal ? ` · ${m.cal}` : ""))); (m.items || m.dishes.map(n => ({name:n, al:[]}))).forEach(d => {
+      const hit = (d.al||[]).filter(a => (CFG.allergy||[]).includes(a));
+      const row = el("div","", d.name + (hit.length ? " ⚠ " + hit.map(a => ALG[a-1]).join(", ") : ""));
+      if (hit.length) row.style.cssText = "background:var(--off);color:var(--off-ink);border-radius:6px;padding:2px 6px;margin:2px 0;font-weight:700";
+      c.append(row);
+    });
+    box.append(c);
+  });
+  if ((CFG.allergy||[]).length) box.append(el("div","msg","⚠ 표시는 학교가 적은 알레르기 번호 기준이에요. 꼭 학교 급식표로 다시 확인하세요."));
 }
 function renderExam(){
   const box = $("examBox"); box.replaceChildren();
@@ -190,7 +207,49 @@ function showDay(date){
   if (!list.length && !inf) b.append(el("div","msg","등록된 일정이 없어요."));
   list.forEach(e => b.append(el("div","",e.name)));
 }
-function renderSettings(){
+const cardOn = t => { const c = el("div","card"); c.append(el("b","",t)); $("p-set").append(c); return c; };
+const loadSaved = () => { try { return JSON.parse(localStorage.getItem("saved")) || []; } catch(e){ return []; } };
+const setSaved = a => { try { localStorage.setItem("saved", JSON.stringify(a)); } catch(e){} };
+function addMyClass(){
+  const c = cardOn("내 반");
+  c.append(el("div","sub",`${S.name} · 현재 ${S.grade}학년 ${S.cls}반`));
+  const row = el("div","row"), g = el("select"), n = el("input"), max = S.kind === "초등학교" ? 6 : 3;
+  for (let i=1;i<=max;i++){ const o = el("option","",`${i}학년`); o.value = i; g.append(o); }
+  g.value = S.grade; n.type = "number"; n.min = 1; n.max = 30; n.value = S.cls; row.append(g, n); c.append(row);
+  const ok = el("button","pri","학년·반 바꾸기"); ok.style.width = "100%";
+  ok.onclick = () => { S.grade = g.value; S.cls = n.value; S.ay = schoolYear; store(S); start(); }; c.append(ok);
+  c.append(el("div","msg","졸업하거나 학교가 바뀌면 위쪽 '학교 바꾸기'로 새 학교를 골라 주세요."));
+  const sv = el("button","link","현재 반 저장해 두기");
+  sv.onclick = () => { const a = loadSaved(); if (!a.some(x => x.code===S.code && x.grade==S.grade && x.cls==S.cls)) a.push({...S}); setSaved(a.slice(-8)); renderSettings(); }; c.append(sv);
+  loadSaved().forEach((x,i) => {
+    const r = el("div","evr"), b = el("button","link",`${x.name} ${x.grade}학년 ${x.cls}반`), d = el("button","link","삭제");
+    b.onclick = () => { store(x); start(); };
+    d.onclick = () => { const a = loadSaved(); a.splice(i,1); setSaved(a); renderSettings(); };
+    r.append(b, d); c.append(r);
+  });
+}
+function addAllergy(){
+  const c = cardOn("급식 알레르기 표시");
+  c.append(el("div","sub","해당하는 재료를 고르면 급식 메뉴에 ⚠로 표시해요. 이 기기에만 저장돼요."));
+  const g = el("div"); g.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-top:8px";
+  ALG.forEach((n,i) => {
+    const on = (CFG.allergy||[]).includes(i+1), b = el("button","pri",`${i+1} ${n}`);
+    b.style.cssText = "flex:none;padding:6px 10px;font-size:14px;" + (on ? "" : "background:var(--surface);color:var(--ink);border-color:var(--line)");
+    b.setAttribute("aria-pressed", on);
+    b.onclick = () => { const a = new Set(CFG.allergy||[]); if (a.has(i+1)) a.delete(i+1); else a.add(i+1); CFG.allergy = [...a]; saveCfg(); renderSettings(); if (lastMealDay) renderMeals(lastMealDay); };
+    g.append(b);
+  });
+  c.append(g);
+}
+let deferredInstall = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; if (S) renderSettings(); });
+function addInstall(){
+  const c = cardOn("폰 홈 화면에 설치");
+  c.append(el("div","sub","안드로이드 크롬: 메뉴(⋮) → '홈 화면에 추가'. 아이폰 사파리: 공유 버튼 → '홈 화면에 추가'."));
+  if (deferredInstall){ const b = el("button","pri","지금 설치하기"); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; renderSettings(); }; c.append(b); }
+}
+function renderSettings(){ renderSettingsBase(); addMyClass(); addAllergy(); addInstall(); }
+function renderSettingsBase(){
   const p = $("p-set"); p.replaceChildren();
   const card = t => { const c = el("div","card"); c.append(el("b","",t)); p.append(c); return c; };
   let c = card("화면");
@@ -240,7 +299,7 @@ function choose(s){
 }
 $("go").onclick = search; $("q").onkeydown = e => { if (e.key==="Enter") search(); };
 $("save").onclick = () => {
-  store({office:picked.office, code:picked.code, name:picked.name, kind:picked.kind, grade:$("grade").value, cls:$("cls").value});
+  store({office:picked.office, code:picked.code, name:picked.name, kind:picked.kind, grade:$("grade").value, cls:$("cls").value, ay:schoolYear});
   start();
 };
 $("change").onclick = showSetup;
@@ -304,6 +363,8 @@ function groupLessons(rows){ const m = {}; rows.forEach(r => (m[r.date] = m[r.da
 
 async function start(){
   S = load(); if (!S){ showSetup(); return; }
+  if (!S.ay){ S.ay = schoolYear; store(S); }
+  $("newYear").hidden = !(S.ay < schoolYear);
   $("setup").hidden = true; $("app").hidden = false; $("nav").hidden = false;
   $("title").textContent = `${S.name} ${S.grade}학년 ${S.cls}반`;
   $("date").textContent = `${today.getMonth()+1}월 ${today.getDate()}일 ${DOW[today.getDay()]}요일`;
@@ -387,6 +448,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x===b));
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === "p-"+b.dataset.t));
 });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 start();
 </script>
 </body>
