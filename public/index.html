@@ -174,8 +174,12 @@ function dayInfo(d){ // 쉬는 날이면 {name,type}, 아니면 null
 const isOff = d => d.getDay()===0 || d.getDay()===6 || !!dayInfo(d);
 const offName = d => { const i = dayInfo(d); return i ? i.name : "주말"; };
 
+// 초등학교는 자율·자치/동아리/봉사/진로활동을 모두 "창체"로 보여줘요.
+const subjectName = n => (S.kind === "초등학교" && /자율|자치|동아리|봉사|진로|창의적/.test(n||"")) ? "창체" : n;
 async function fetchLessons(from, to){
-  return api("/api/timetable", {kind:S.kind, office:S.office, school:S.code, ay:schoolYear, sem, grade:S.grade, class:S.cls, from:ymd(from), to:ymd(to)});
+  const r = await api("/api/timetable", {kind:S.kind, office:S.office, school:S.code, ay:schoolYear, sem, grade:S.grade, class:S.cls, from:ymd(from), to:ymd(to)});
+  r.rows = (r.rows||[]).map(x => ({...x, subject: subjectName(x.subject)}));
+  return r;
 }
 function groupLessons(rows){ const m = {}; rows.forEach(r => (m[r.date] = m[r.date] || []).push(r)); Object.values(m).forEach(a => a.sort((x,y)=>x.period-y.period)); return m; }
 
