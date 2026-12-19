@@ -51,6 +51,19 @@ const routes = {
       rows: r.rows.map(e => ({ date: e.AA_YMD, name: e.EVENT_NM, deduct: e.SBTR_DD_SC_NM })),
     };
   },
+  "/api/meals": async q => {
+    const r = await neis("mealServiceDietInfo", {
+      ATPT_OFCDC_SC_CODE: q.get("office"), SD_SCHUL_CODE: q.get("school"),
+      MLSV_FROM_YMD: q.get("from"), MLSV_TO_YMD: q.get("to"),
+    });
+    return {
+      code: r.code,
+      rows: r.rows.map(m => ({
+        date: m.MLSV_YMD, meal: m.MMEAL_SC_NM, cal: m.CAL_INFO,
+        dishes: String(m.DDISH_NM || "").split(/<br\s*\/?>/i).map(x => x.replace(/\s*\(?\d+(?:\.\d+)*\.?\)?\s*$/, "").trim()).filter(Boolean),
+      })),
+    };
+  },
   "/api/timetable": async q => {
     const service = TIMETABLE[q.get("kind")];
     if (!service) return { rows: [], code: "UNSUPPORTED", message: "초·중·고등학교만 시간표를 지원해요." };
