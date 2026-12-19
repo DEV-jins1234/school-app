@@ -1,0 +1,8 @@
+{
+  "name": "school-app",
+  "version": "1.0.0",
+  "description": "전국 학교 시간표·학사일정 확인 앱 (NEIS Open API)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
