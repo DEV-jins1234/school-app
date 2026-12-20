@@ -74,10 +74,12 @@ label.sub input{margin-top:4px}
   </section>
 
   <section id="app" hidden>
+    <div class="card now-card" id="loading" hidden><b>서버를 깨우는 중이에요.</b> 처음에는 최대 1분 걸릴 수 있어요.</div>
     <h1 id="title"></h1>
     <p class="sub"><span id="date"></span> · <button class="link" id="change">학교 바꾸기</button></p>
     <div class="panel on" id="p-today">
       <div id="ddayBox"></div>
+      <div class="cal-head"><button id="dPrev" aria-label="이전 수업일">‹</button><strong id="dLabel">오늘</strong><button id="dNext" aria-label="다음 수업일">›</button></div>
       <div class="card"><p class="status" id="status"></p><div class="sub" id="statusSub" style="margin:4px 0 0"></div></div>
       <div class="card next"><div><div class="sub" style="margin:0">다음 쉬는 날</div><div id="nextName" style="font-weight:700"></div></div><b id="nextDays"></b></div>
       <div class="card now-card" id="newYear" hidden><b>새 학년도가 시작됐어요.</b> 설정 탭에서 학년·반이 맞는지 확인해 주세요.</div>
@@ -88,7 +90,9 @@ label.sub input{margin-top:4px}
       <div id="examBox"></div>
       <div id="evBox"></div>
     </div>
-    <div class="panel" id="p-table"><div class="cal-head"><button id="wPrev" aria-label="이전 주">‹</button><strong id="wLabel">이번 주</strong><button id="wNext" aria-label="다음 주">›</button></div><div class="scroll"><table id="tt"></table></div><div id="ttMsg" class="msg"></div></div>
+    <div class="panel" id="p-table"><div class="cal-head"><button id="wPrev" aria-label="이전 주">‹</button><strong id="wLabel">이번 주</strong><button id="wNext" aria-label="다음 주">›</button></div><div class="scroll"><table id="tt"></table></div><div id="ttMsg" class="msg"></div>
+      <div class="row" style="margin-top:12px"><button class="pri" id="shText">글로 공유</button><button class="pri" id="shImg">이미지로 공유</button></div>
+      <div class="msg" id="shMsg"></div></div>
     <div class="panel" id="p-cal">
       <div class="cal-head"><button id="prev" aria-label="이전 달">‹</button><strong id="ym"></strong><button id="nextM" aria-label="다음 달">›</button></div>
       <div class="grid" id="grid"></div>
@@ -184,6 +188,49 @@ function renderExam(){
   up.forEach(u => { const d = fromYmd(u.k), n = Math.round((d-today)/864e5), r = el("div","evr"); r.append(el("b","",u.name), el("span","",`${d.getMonth()+1}/${d.getDate()} · ${n===0?"오늘":"D-"+n}`)); c.append(r); });
   box.append(c);
 }
+const say = t => { $("shMsg").textContent = t; setTimeout(() => { $("shMsg").textContent = ""; }, 3500); };
+function weekText(){
+  const {byDate, mon} = lastWeek, fri = addDays(mon,4);
+  const lines = [`${S.name} ${S.grade}학년 ${S.cls}반 시간표 (${mon.getMonth()+1}/${mon.getDate()}~${fri.getMonth()+1}/${fri.getDate()})`];
+  for (let i=0;i<5;i++){ const d = addDays(mon,i), l = byDate[ymd(d)] || []; lines.push(`${DOW[d.getDay()]}: ${l.length ? l.map(x => x.subject).join(" / ") : "수업 없음"}`); }
+  return lines.join("\n");
+}
+function weekCanvas(){
+  const {byDate, mon} = lastWeek, days = [0,1,2,3,4].map(i => addDays(mon,i));
+  const max = Math.max(1, ...days.map(d => (byDate[ymd(d)]||[]).length));
+  const W = 900, lw = 110, cw = (W - lw - 30) / 5, rh = 80, top = 190, H = top + rh*max + 40;
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+  const acc = PRESETS[CFG.accent||0][1], F = "'Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif";
+  g.fillStyle = "#fff"; g.fillRect(0,0,W,H);
+  g.textAlign = "left"; g.fillStyle = "#1d2b2a"; g.font = `bold 40px ${F}`; g.fillText(`${S.name} ${S.grade}학년 ${S.cls}반`, 30, 70);
+  const fri = days[4]; g.fillStyle = "#66736f"; g.font = `28px ${F}`; g.fillText(`${mon.getMonth()+1}/${mon.getDate()} ~ ${fri.getMonth()+1}/${fri.getDate()} 시간표`, 30, 115);
+  g.textAlign = "center";
+  days.forEach((d,i) => { const x = lw + i*cw; g.fillStyle = acc; g.fillRect(x, top-60, cw-4, 52); g.fillStyle = "#fff"; g.font = `bold 28px ${F}`; g.fillText(`${DOW[d.getDay()]} ${d.getDate()}`, x+(cw-4)/2, top-24); });
+  for (let p=0; p<max; p++){
+    const y = top + p*rh; g.fillStyle = "#66736f"; g.font = `26px ${F}`; g.fillText(`${p+1}교시`, lw/2+10, y+rh/2+9);
+    days.forEach((d,i) => {
+      const x = lw + i*cw, l = (byDate[ymd(d)]||[]).find(v => v.period === p+1);
+      g.fillStyle = ymd(d)===ymd(today) ? "#ffe7a3" : "#f2f4f1"; g.fillRect(x, y, cw-4, rh-4);
+      if (l){ let fs = 30; g.fillStyle = "#1d2b2a"; do { g.font = `${fs}px ${F}`; fs -= 2; } while (g.measureText(l.subject).width > cw-16 && fs > 14); g.fillText(l.subject, x+(cw-4)/2, y+rh/2+9); }
+    });
+  }
+  return c;
+}
+async function shareText(){
+  if (!lastWeek){ say("아직 시간표가 없어요."); return; }
+  const t = weekText();
+  if (navigator.share){ try { await navigator.share({text:t}); return; } catch(e){ if (e.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(t); say("시간표를 복사했어요. 붙여넣기 해서 보내세요."); } catch(e){ say("공유할 수 없는 브라우저예요."); }
+}
+async function shareImage(){
+  if (!lastWeek){ say("아직 시간표가 없어요."); return; }
+  const blob = await new Promise(r => weekCanvas().toBlob(r, "image/png")), f = new File([blob], "timetable.png", {type:"image/png"});
+  if (navigator.canShare && navigator.canShare({files:[f]})){ try { await navigator.share({files:[f], title:"시간표"}); return; } catch(e){ if (e.name === "AbortError") return; } }
+  const a = el("a"); a.href = URL.createObjectURL(blob); a.download = "timetable.png"; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000); say("이미지를 저장했어요. 갤러리나 다운로드에서 확인하세요.");
+}
+$("shText").onclick = shareText; $("shImg").onclick = shareImage;
+$("dPrev").onclick = () => stepDay(-1); $("dNext").onclick = () => stepDay(1);
 let wOff = 0;
 async function loadWeek(){
   const mon = addDays(addDays(today, -((today.getDay()+6)%7)), wOff*7);
@@ -323,6 +370,7 @@ function renderMemos(){
     l.style.cssText = "display:flex;gap:8px;align-items:center;flex:1"; cb.type = "checkbox"; cb.checked = !!m.done; cb.style.cssText = "width:20px;height:20px;flex:none";
     if (m.done){ t.style.textDecoration = "line-through"; t.style.opacity = ".55"; }
     cb.onchange = () => { const a = loadMemos(); if (a[i]) a[i].done = cb.checked; saveMemos(a); renderMemos(); };
+    if (m.date === ymd(viewDay) && !m.done) t.style.fontWeight = "700";
     l.append(cb, t);
     const d = m.date ? (m.date===ymd(today) ? "오늘" : m.date===ymd(addDays(today,1)) ? "내일" : `${+m.date.slice(4,6)}/${+m.date.slice(6)}`) : "";
     const ds = el("span","",d);
@@ -456,6 +504,7 @@ async function start(){
   if (!S.ay){ S.ay = schoolYear; store(S); }
   $("newYear").hidden = !(S.ay < schoolYear);
   $("setup").hidden = true; $("app").hidden = false; $("nav").hidden = false;
+  const lt = setTimeout(() => { $("loading").hidden = false; }, 1500);
   $("title").textContent = `${S.name} ${S.grade}학년 ${S.cls}반`;
   $("date").textContent = `${today.getMonth()+1}월 ${today.getDate()}일 ${DOW[today.getDay()]}요일`;
   cy = today.getFullYear(); cm = today.getMonth();
@@ -467,23 +516,40 @@ async function start(){
   const monday = addDays(today, -((today.getDay()+6)%7));
   const week = await fetchLessons(monday, addDays(monday,4));
   const byDate = groupLessons(week.rows||[]);
-  wOff = 0; renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal(); renderSettings();
+  wOff = 0; viewDay = new Date(today); dayCache = {byDate, week}; dayLabel(); renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal(); renderSettings(); clearTimeout(lt); $("loading").hidden = true;
 }
 
+let viewDay, dayCache;
+function dayLabel(){
+  const n = Math.round((viewDay - today) / 864e5);
+  $("dLabel").textContent = n===0 ? "오늘" : n===1 ? "내일" : n===2 ? "모레" : n===-1 ? "어제" : `${viewDay.getMonth()+1}/${viewDay.getDate()}(${DOW[viewDay.getDay()]})`;
+}
+function stepDay(dir){
+  let base = viewDay;
+  if (dir > 0 && ymd(base) === ymd(today) && isOff(today)){ while (isOff(base)) base = addDays(base,1); }
+  let d = addDays(base, dir); for (let i=0; i<40 && isOff(d); i++) d = addDays(d, dir);
+  const n = Math.round((d - today) / 864e5);
+  if (n < -7 || n > 21 || isOff(d)) return;
+  viewDay = d; dayLabel(); if (dayCache) renderToday(dayCache.byDate, dayCache.week);
+}
 async function renderToday(byDate, week){
-  const off = isOff(today), st = $("status"), sub = $("statusSub"), box = $("lessons");
+  const isToday = ymd(viewDay) === ymd(today), off = isToday && isOff(today), st = $("status"), sub = $("statusSub"), box = $("lessons");
   box.replaceChildren();
-  let day = today;
+  let day = viewDay;
   if (off){
     st.textContent = `오늘은 쉬는 날이에요 (${offName(today)})`; st.className = "status off";
     day = addDays(today,1); for (let i=0;i<120 && isOff(day);i++) day = addDays(day,1);
     sub.textContent = `다음 등교일은 ${day.getMonth()+1}월 ${day.getDate()}일 ${DOW[day.getDay()]}요일이에요.`;
     box.append(el("h2","","다음 등교일 수업"));
-  } else { st.textContent = "오늘은 학교 가는 날이에요"; st.className = "status"; sub.textContent = ""; }
+  } else if (isToday){ st.textContent = "오늘은 학교 가는 날이에요"; st.className = "status"; sub.textContent = ""; }
+  else {
+    const n = Math.round((viewDay - today) / 864e5);
+    st.textContent = `${n===1 ? "내일 " : n===2 ? "모레 " : n===-1 ? "어제 " : ""}${viewDay.getMonth()+1}월 ${viewDay.getDate()}일 ${DOW[viewDay.getDay()]}요일 수업`; st.className = "status"; sub.textContent = "";
+  }
   let lessons = byDate[ymd(day)];
   if (!lessons){ const r = await fetchLessons(day, day); lessons = (r.rows||[]).sort((a,b)=>a.period-b.period); week = week.rows && week.rows.length ? week : r; }
   if (!lessons || !lessons.length) box.append(el("div","msg", (week && week.code === "UNSUPPORTED") ? week.message : "이 날의 시간표가 아직 나이스에 등록되지 않았어요. 학교에서 입력하면 보여요."));
-  (lessons||[]).forEach(l => { const r = el("div","lesson"); if (!off) r.dataset.p = l.period; r.append(el("span","p",`${l.period}교시`), el("span","s",l.subject)); box.append(r); });
+  (lessons||[]).forEach(l => { const r = el("div","lesson"); if (isToday && !off) r.dataset.p = l.period; r.append(el("span","p",`${l.period}교시`), el("span","s",l.subject)); box.append(r); });
   const todays = (events[ymd(day)]||[]).filter(e => e.name && e.name !== "토요휴업일");
   if (todays.length){ box.append(el("h2","","학사일정")); todays.forEach(e => box.append(el("div","msg",e.name))); }
   let found = null;
@@ -493,7 +559,9 @@ async function renderToday(byDate, week){
   renderMeals(day); renderExam(); renderUpcoming(); renderDday(); renderMemos(); tick();
 }
 
+let lastWeek;
 function renderWeek(byDate, monday, week){
+  lastWeek = {byDate, mon:monday};
   const days = [0,1,2,3,4].map(i => addDays(monday,i));
   const max = Math.max(0, ...days.map(d => (byDate[ymd(d)]||[]).length));
   const t = $("tt"); t.replaceChildren();
