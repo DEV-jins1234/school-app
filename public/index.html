@@ -606,7 +606,18 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x===b));
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("on", p.id === "p-"+b.dataset.t));
 });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+// 앱을 켜 둔 채로 날짜가 바뀌었거나 오래 뒤에 돌아오면 새로 불러와요.
+const loadedDay = ymd(today); let hiddenAt = 0, refT;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden){ hiddenAt = Date.now(); return; }
+  if (ymd(new Date()) !== loadedDay) location.reload();
+  else if (S && Date.now() - hiddenAt > 10*60*1000) start();
+});
+// 서버가 깨어나기 전에 저장해 둔 데이터를 먼저 보여줬다면, 새 데이터가 오는 대로 다시 그려요.
+if ("serviceWorker" in navigator){
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.type === "fresh" && S){ clearTimeout(refT); refT = setTimeout(start, 800); } });
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
 start();
 </script>
 </body>
