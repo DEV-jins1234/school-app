@@ -260,6 +260,13 @@ function addInstall(){
   if (matchMedia("(display-mode: standalone)").matches || navigator.standalone){ c.append(el("div","sub","이미 앱으로 실행 중이에요.")); return; }
   c.append(el("div","sub", browserHint()));
   c.append(el("div","msg","설치가 안 되는 브라우저에서는 북마크(★)로 저장해 두면 한 번에 열 수 있어요."));
+  const ap = el("div"); ap.style.marginTop = "12px"; ap.append(el("b","","앱 파일(APK)로 설치 (안드로이드)"));
+  if (/Android/i.test(navigator.userAgent)){
+    const a = el("a","","앱 파일 받기"); a.href = "/school-timetable.apk"; a.download = "school-timetable.apk";
+    a.style.cssText = "display:block;text-align:center;text-decoration:none;margin-top:8px;padding:10px 12px;border-radius:8px;font-weight:700;background:var(--accent);color:var(--accent-ink)";
+    ap.append(a, el("div","msg","받은 파일을 열고 '이 출처 허용'을 켜면 설치돼요. 카카오톡·네이버 앱 안에서는 안 받아져서 크롬이나 삼성 인터넷으로 열어야 해요."));
+  } else ap.append(el("div","msg","안드로이드 폰에서 이 화면을 열면 받기 버튼이 나와요."));
+  c.append(ap);
   if (deferredInstall){ const b = el("button","pri","지금 설치하기"); b.onclick = () => { deferredInstall.prompt(); deferredInstall = null; renderSettings(); }; c.append(b); }
 }
 /* ---------- D-day ---------- */
