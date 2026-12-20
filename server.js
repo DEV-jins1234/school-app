@@ -84,7 +84,7 @@ const routes = {
   },
 };
 
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".apk": "application/vnd.android.package-archive" };
 
 http.createServer(async (req, res) => {
   const u = new URL(req.url, "http://localhost");
@@ -103,7 +103,9 @@ http.createServer(async (req, res) => {
   if (!file.startsWith(path.join(__dirname, "public"))) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end("Not found"); }
-    res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
+    const ext = path.extname(file), h = { "Content-Type": MIME[ext] || "application/octet-stream" };
+    if (ext === ".apk") h["Content-Disposition"] = 'attachment; filename="school-timetable.apk"';
+    res.writeHead(200, h);
     res.end(buf);
   });
 }).listen(PORT, () => console.log(`http://localhost:${PORT} 에서 실행 중`));
