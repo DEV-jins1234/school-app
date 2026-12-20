@@ -237,8 +237,8 @@ let wOff = 0;
 async function loadWeek(){
   const mon = addDays(addDays(today, -((today.getDay()+6)%7)), wOff*7);
   $("wLabel").textContent = wOff===0 ? "이번 주" : wOff===1 ? "다음 주" : wOff===-1 ? "지난 주" : `${mon.getMonth()+1}/${mon.getDate()} 주`;
-  const w = await fetchLessons(mon, addDays(mon,4));
-  renderWeek(groupLessons(w.rows||[]), mon, w);
+  const m = await weekOf(mon);
+  renderWeek(m.byDate, mon, m.res);
 }
 $("wPrev").onclick = () => { wOff--; loadWeek(); };
 $("wNext").onclick = () => { wOff++; loadWeek(); };
@@ -538,10 +538,15 @@ async function start(){
   const monday = addDays(today, -((today.getDay()+6)%7));
   const week = await fetchLessons(monday, addDays(monday,4));
   const byDate = groupLessons(week.rows||[]);
-  wOff = 0; viewDay = new Date(today); dayCache = {byDate, week}; dayLabel(); renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal(); renderSettings(); clearTimeout(lt); $("loading").hidden = true;
+  weekMem = {}; weekMem[ymd(monday)] = {byDate, res: week}; wOff = 0; viewDay = new Date(today); dayCache = {byDate, week}; dayLabel(); renderToday(byDate, week); renderWeek(byDate, monday, week); renderCal(); renderSettings(); clearTimeout(lt); $("loading").hidden = true;
 }
 
-let viewDay, dayCache;
+let viewDay, dayCache, weekMem = {};
+async function weekOf(date){ // 어떤 날이든 그 주(월~금)를 한 번에 받아서 두 화면이 같은 데이터를 쓰게 해요
+  const mon = addDays(date, -((date.getDay()+6)%7)), k = ymd(mon);
+  if (!weekMem[k]){ const res = await fetchLessons(mon, addDays(mon,4)); weekMem[k] = {byDate: groupLessons(res.rows||[]), res}; }
+  return weekMem[k];
+}
 function dayLabel(){
   const n = Math.round((viewDay - today) / 864e5);
   $("dLabel").textContent = n===0 ? "오늘" : n===1 ? "내일" : n===2 ? "모레" : n===-1 ? "어제" : `${viewDay.getMonth()+1}/${viewDay.getDate()}(${DOW[viewDay.getDay()]})`;
@@ -568,12 +573,14 @@ async function renderToday(byDate, week){
     const n = Math.round((viewDay - today) / 864e5);
     st.textContent = `${n===1 ? "내일 " : n===2 ? "모레 " : n===-1 ? "어제 " : ""}${viewDay.getMonth()+1}월 ${viewDay.getDate()}일 ${DOW[viewDay.getDay()]}요일 수업`; st.className = "status"; sub.textContent = "";
   }
+  const evs = (events[ymd(day)]||[]).filter(e => e.name && !/토요휴업일/.test(e.name));
+  if (evs.length){ const ec = el("div","card now-card"); ec.append(el("b","","이 날 행사: "), document.createTextNode(evs.map(e => e.name).join(", "))); box.append(ec); }
   let lessons = byDate[ymd(day)];
-  if (!lessons){ const r = await fetchLessons(day, day); lessons = (r.rows||[]).sort((a,b)=>a.period-b.period); week = week.rows && week.rows.length ? week : r; }
+  if (!lessons){ const w = await weekOf(day); lessons = w.byDate[ymd(day)]; week = week.rows && week.rows.length ? week : w.res; }
   if (!lessons || !lessons.length) box.append(el("div","msg", (week && week.code === "UNSUPPORTED") ? week.message : "이 날의 시간표가 아직 나이스에 등록되지 않았어요. 학교에서 입력하면 보여요."));
   (lessons||[]).forEach(l => { const r = el("div","lesson"); if (isToday && !off) r.dataset.p = l.period; r.append(el("span","p",`${l.period}교시`), (() => { const sp = el("span","s",l.subject); if (l.raw && l.raw !== l.subject){ const sm = el("small","",`  (나이스: ${l.raw})`); sm.style.cssText = "font-weight:400;color:var(--muted);font-size:12px"; sp.append(sm); } return sp; })()); box.append(r); });
   const todays = (events[ymd(day)]||[]).filter(e => e.name && e.name !== "토요휴업일");
-  if (todays.length){ box.append(el("h2","","학사일정")); todays.forEach(e => box.append(el("div","msg",e.name))); }
+  
   let found = null;
   for (let i=0;i<366 && !found;i++){ const d = addDays(today,i), inf = dayInfo(d); if (inf) found = {d, inf, i}; }
   $("nextName").textContent = found ? `${found.inf.name} (${found.d.getMonth()+1}/${found.d.getDate()})` : "등록된 휴일이 없어요";
@@ -644,3 +651,4 @@ start();
 </script>
 </body>
 </html>
+
